@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>childhoodlim</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;background:linear-gradient(#2b2a63,#c96f8b,#ffc36b);font:22px "Comic Sans MS","Chalkboard SE",cursive;color:#fff;text-align:center}
+h1{font-size:52px;text-shadow:0 0 18px #ffd66b}
+button{display:block;width:240px;margin:14px auto;padding:14px;font:inherit;border:0;border-radius:30px;background:#fff3cf;color:#3b2d66;cursor:pointer}
+[hidden]{display:none}
+input{width:260px}
+canvas{display:none}
+</style></head><body>
+<div>
+<h1>childhoodlim</h1>
+<div id="main"><button id="play">Play</button><button data-p="settings">Settings</button><button data-p="credits">Credits</button></div>
+<div id="settings" hidden><p>Volume: <b id="vn">70</b></p><input id="vol" type="range" min="1" max="100" value="70" aria-label="Volume"><button class="back">Back</button></div>
+<div id="credits" hidden><p>Coolguygt67 on YT<br>and Claude</p><button class="back">Back</button></div>
+<p id="msg"></p>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+
+// menu
+const pages=['main','settings','credits'], show=p=>pages.forEach(n=>$(n).hidden=n!==p);
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>show(b.dataset.p));
+document.querySelectorAll('.back').forEach(b=>b.onclick=()=>show('main'));
+let volume=.7;
+$('vol').oninput=e=>{$('vn').textContent=e.target.value;volume=e.target.value/100;};
+
+// sound
+let ac;
+const song=new Audio('song.mp3'); song.preload='auto';
+const playSong=()=>{song.volume=volume*.3;song.currentTime=75;song.play().catch(()=>{});};
+song.onended=playSong;
+function tone(type,freqs,start,dur,gain){
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+start;
+  o.type=type;
+  o.frequency.setValueCurveAtTime(freqs,t,dur);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(gain*volume,t+dur*.2);
+  g.gain.linearRampToValueAtTime(0,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+const squeak=()=>tone('triangle',[900,1700,1000],0,.25,.4);
+const dove=()=>[[0,.5,440,600],[.6,.9,620,480],[1.8,.6,480,450],[2.6,.6,480,450],[3.4,.6,470,440]]
+  .forEach(([s,d,a,b])=>tone('sine',[a,(a+b)/2+30,b],s,d,.35));
+
+// scene
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.xr.enabled=true;renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const rig=new THREE.Group(), camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,200);
+rig.add(camera);scene.add(rig);
+const home=new THREE.Group(), street=new THREE.Group();scene.add(home,street);
+const homeCols=[], streetCols=[];
+const lam=c=>new THREE.MeshLambertMaterial({color:c}), glow=c=>new THREE.MeshBasicMaterial({color:c});
+function mesh(g,geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return m;}
+function box(g,w,h,d,x,y,z,mat,cols){
+  const m=mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);
+  if(cols){const c=new THREE.Box3().setFromCenterAndSize(V(x,y,z),V(w,h,d));cols.push(c);m.userData.col=c;}
+  return m;
+}
+const ball=(g,r,c,x,y,z)=>mesh(g,new THREE.SphereGeometry(r,16,12),lam(c),x,y,z);
+
+// bedroom
+home.add(new THREE.HemisphereLight(0xdde8ff,0x554433,1.6));
+const blue=lam(0x6fa8ff), wood=lam(0x8a5a2b), dark=glow(0x050308);
+box(home,5,1,5,0,-.5,0,lam(0xc9a37a),homeCols);
+box(home,5,.1,5,0,3.05,0,lam(0x39518f),homeCols);
+box(home,5,3,.1,0,1.5,-2.55,blue,homeCols);
+box(home,5,3,.1,0,1.5,2.55,blue,homeCols);
+box(home,.1,3,5,2.55,1.5,0,blue,homeCols);
+box(home,.1,3,1.9,-2.55,1.5,-1.55,blue,homeCols);
+box(home,.1,3,1.9,-2.55,1.5,1.55,blue,homeCols);
+box(home,.1,.8,1.2,-2.55,2.6,0,blue,homeCols);
+const star=new THREE.Shape();
+for(let i=0;i<10;i++){const r=i%2?.05:.12,a=i*Math.PI/5+Math.PI/2;star[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r);}
+const starGeo=new THREE.ShapeGeometry(star), yellow=glow(0xffe45c);
+for(let i=0;i<36;i++){
+  const u=(i%9)*.55-2.2, y=1.5+Math.floor(i/9)*.4+(i%2)*.15, w=i%3;
+  const s=mesh(home,starGeo,yellow,w==0?u:w==1?u:2.49,y,w==0?-2.49:w==1?2.49:u);
+  s.rotation.y=w==0?0:w==1?Math.PI:-Math.PI/2;
+}
+box(home,1.4,.3,2.2,0,.15,1,wood,homeCols);
+box(home,1.3,.2,2.1,0,.4,1,lam(0xf4f4f4),homeCols);
+box(home,1.32,.05,1.3,0,.52,.6,lam(0xe0524f));
+box(home,.8,.12,.4,0,.56,1.75,lam(0xffffff));
+box(home,1.4,1,.1,0,.5,2.15,wood,homeCols);
+box(home,1.8,.08,.35,1,1.1,-2.32,wood,homeCols);
+[0xff5555,0x55cc66,0xffaa33].forEach((c,i)=>box(home,.18,.18,.18,.3+i*.22,1.23,-2.32,lam(c)));
+ball(home,.13,0xaa66ee,1.1,1.27,-2.32);
+[[.16,1.3,0],[.11,1.54,0],[.05,1.64,-.08],[.05,1.64,.08]].forEach(([r,y,x])=>ball(home,r,0x9b6a3c,1.55+x,y,-2.32));
+const duck=new THREE.Group();duck.position.set(.4,.62,.6);home.add(duck);
+ball(duck,.11,0xffdd22,0,0,0);ball(duck,.07,0xffdd22,0,.12,-.06);
+mesh(duck,new THREE.ConeGeometry(.03,.07,8),lam(0xff8800),0,.11,-.15).rotation.x=-Math.PI/2;
+ball(duck,.012,0x111111,.035,.14,-.115);ball(duck,.012,0x111111,-.035,.14,-.115);
+
+const door=new THREE.Group();door.position.set(-2.5,0,-.6);home.add(door);
+box(door,.08,2.2,1.2,0,1.1,.6,lam(0xf2e6c9));
+const handle=ball(door,.06,0xd9a520,.11,1.1,1.05);
+const doorCol=new THREE.Box3(V(-2.6,0,-.6),V(-2.46,2.2,.6));
+let doorOpen=false;
+
+// dark room
+box(home,4,1,4,-4.55,-.5,0,dark,homeCols);
+box(home,4,.1,4,-4.55,3.05,0,dark);
+box(home,.1,3,4,-6.55,1.5,0,dark,homeCols);
+box(home,4,3,.1,-4.55,1.5,-2.05,dark,homeCols);
+box(home,4,3,.1,-4.55,1.5,2.05,dark,homeCols);
+box(home,.6,.02,3,-4.8,.01,0,glow(0xffc84a));
+const gold=new THREE.PointLight(0xffb730,6,6);gold.position.set(-4.8,.5,0);home.add(gold);
+const pts=[];for(let i=0;i<120;i++)pts.push(-5.1+Math.random()*.6,Math.random()*1.4,Math.random()*3-1.5);
+const sparkGeo=new THREE.BufferGeometry();sparkGeo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+const sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({color:0xffd97a,size:.025}));home.add(sparks);
+
+// sunset street
+const sun=V(0,.18,-1).normalize();
+street.add(new THREE.HemisphereLight(0xffc9a0,0x40305a,1.5));
+const sl=new THREE.DirectionalLight(0xff9a50,1.5);sl.position.set(3,2,-4);street.add(sl);
+const shader=(vertex,fragment,extra)=>new THREE.ShaderMaterial({uniforms:{sun:{value:sun}},
+  vertexShader:'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;'+vertex+'}',
+  fragmentShader:'uniform vec3 sun;varying vec3 w;void main(){'+fragment+'}',...extra});
+const proj='gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);';
+mesh(street,new THREE.SphereGeometry(90,32,16),shader(proj,
+ `vec3 d=normalize(w);vec3 c=mix(vec3(1.,.55,.25),vec3(.2,.15,.45),smoothstep(0.,.5,d.y));
+  float s=max(dot(d,sun),0.);c+=vec3(1.,.8,.4)*(pow(s,600.)+pow(s,12.)*.35);gl_FragColor=vec4(c,1.);`,
+ {side:THREE.BackSide}),0,0,0);
+box(street,60,1,80,0,-.52,-20,lam(0x4f6b3a),streetCols);
+const road=mesh(street,new THREE.PlaneGeometry(6,70),shader(proj,
+ `float n=fract(sin(dot(floor(w.xz*30.),vec2(12.9,78.2)))*43758.5);
+  vec3 h=normalize(sun+normalize(cameraPosition-w));
+  vec3 c=vec3(.2,.18,.2)+n*.06+vec3(1.,.55,.2)*(pow(max(h.y,0.),25.)*(.7+n*.6));
+  gl_FragColor=vec4(c,1.);`),0,.005,-20);
+road.rotation.x=-Math.PI/2;
+for(const s of[-1,1]){
+  box(street,1.5,.08,70,s*3.75,0,-20,lam(0xb9a9a0));
+  for(let i=0;i<7;i++){
+    const x=s*8.5,z=2-i*6.5,c=[0xe8b4a0,0xb8d0e8,0xf1e0a6,0xbfd8b8][(i+(s>0?2:0))%4];
+    box(street,4,2.8,4.2,x,1.4,z,lam(c),streetCols);
+    const roof=mesh(street,new THREE.ConeGeometry(3.3,1.7,4),lam(0x7a3b3b),x,3.65,z);roof.rotation.y=Math.PI/4;
+    box(street,.05,1.5,.8,x-s*2.02,.75,z,wood);
+    for(const dz of[-1.3,1.3])box(street,.05,.8,.8,x-s*2.02,1.6,z+dz,glow(0xffd27a));
+  }
+}
+const portal=new THREE.Group();portal.position.set(0,1.4,-24);street.add(portal);
+mesh(portal,new THREE.TorusGeometry(1.3,.14,12,48),glow(0xffc933),0,0,0);
+const swirl=mesh(portal,new THREE.CircleGeometry(1.25,9),new THREE.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.6,side:THREE.DoubleSide}),0,0,0);
+
+// fade and subtitles
+const fade=mesh(camera,new THREE.SphereGeometry(.3,16,12),new THREE.MeshBasicMaterial({color:0,transparent:true,side:THREE.BackSide,depthTest:false}),0,0,0);
+fade.renderOrder=10;
+const cv=document.createElement('canvas');cv.width=1024;cv.height=192;
+const cx=cv.getContext('2d'), tex=new THREE.CanvasTexture(cv);
+const sub=mesh(camera,new THREE.PlaneGeometry(1.2,.225),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}),0,-.15,-1.1);
+sub.renderOrder=11;
+let words=[],said=0,drawn=-1;
+function say(t){words=t.split(' ');said=0;drawn=-1;}
+function subtitles(dt){
+  said+=dt;const n=said>words.length*.5+3?0:Math.min(words.length,1+Math.floor(said/.5));
+  if(n===drawn)return;drawn=n;
+  cx.clearRect(0,0,1024,192);cx.font='56px "Comic Sans MS",cursive';cx.textAlign='center';
+  cx.lineWidth=8;cx.strokeStyle='#000';cx.fillStyle='#fff';
+  const t=words.slice(0,n).join(' ');cx.strokeText(t,512,110);cx.fillText(t,512,110);tex.needsUpdate=true;
+}
+
+// hands (gorilla tag movement)
+const hands=[0,1].map(i=>{
+  const grip=renderer.xr.getControllerGrip(i), ctl=renderer.xr.getController(i);
+  rig.add(grip,ctl);ball(grip,.07,0xc68642,0,0,0);
+  const h={grip,anchor:null,n:V()};
+  ctl.addEventListener('squeezestart',()=>{
+    if(!doorOpen&&home.visible&&grip.getWorldPosition(V()).distanceTo(handle.getWorldPosition(V()))<.35){
+      doorOpen=true;tone('sawtooth',[120,180,100],0,.7,.12);
+    }
+  });
+  return h;
+});
+let cols=homeCols,vel=V(),phase='menu',time=0,next='',duckWait=0;
+function pushOut(p,r){
+  for(const b of (home.visible&&!doorOpen?[...cols,doorCol]:cols)){
+    const c=b.clampPoint(p,V()),d=p.clone().sub(c),l=d.length();
+    if(l>=r)continue;
+    if(l>1e-4){const n=d.divideScalar(l);return{p:c.addScaledVector(n,r),n};}
+    const faces=['x','y','z'].flatMap(a=>[[p[a]-b.min[a],a,-1],[b.max[a]-p[a],a,1]]).sort((u,v)=>u[0]-v[0]);
+    const[,a,s]=faces[0],q=p.clone(),n=V();n[a]=s;q[a]=(s>0?b.max[a]:b.min[a])+s*r;return{p:q,n};
+  }
+}
+const head=()=>camera.getWorldPosition(V());
+function place(x,y,z){rig.position.set(x-camera.position.x,y,z-camera.position.z);vel.set(0,0,0);hands.forEach(h=>h.anchor=null);rig.updateMatrixWorld(true);}
+function move(dt){
+  vel.y-=9.8*dt;
+  const step=vel.clone().multiplyScalar(dt), sum=V();let n=0;
+  for(const h of hands){
+    const p=h.grip.getWorldPosition(V());
+    if(h.anchor&&p.clone().sub(h.anchor).dot(h.n)>.006)h.anchor=null;
+    if(!h.anchor){const hit=pushOut(p.clone().add(step),.07);if(hit){h.anchor=hit.p;h.n.copy(hit.n);}}
+    if(h.anchor){sum.add(h.anchor.clone().sub(p));n++;}
+  }
+  if(n){step.copy(sum.divideScalar(n));vel.lerp(step.clone().divideScalar(dt),.4).clampLength(0,6);}
+  rig.position.add(step);rig.updateMatrixWorld(true);
+  const hp=head(),hit=pushOut(hp,.18);
+  if(hit){rig.position.add(hit.p.sub(hp));vel.addScaledVector(hit.n,-Math.min(0,vel.dot(hit.n)));}
+  let ground=-9;
+  for(const b of cols)if(hp.x>b.min.x&&hp.x<b.max.x&&hp.z>b.min.z&&hp.z<b.max.z&&b.max.y<=rig.position.y+.35)ground=Math.max(ground,b.max.y);
+  if(rig.position.y<=ground){rig.position.y=ground;vel.y=Math.max(0,vel.y);vel.x*=.85;vel.z*=.85;}
+  if(rig.position.y<-3)place(0,.5,0);
+  rig.updateMatrixWorld(true);
+}
+function zone(name){
+  home.visible=name==='home';street.visible=!home.visible;
+  cols=home.visible?homeCols:streetCols;
+}
+function wake(){zone('home');doorOpen=false;song.pause();place(0,.5,1);}
+function go(to){phase='out';time=0;next=to;fade.material.color.set(0xffdf8a);tone('sine',[300,900,1200],0,1.4,.25);}
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  if(phase==='menu')return;
+  time+=dt;duckWait-=dt;subtitles(dt);
+  song.volume=volume*.3;
+  door.rotation.y+=((doorOpen?-Math.PI/2:0)-door.rotation.y)*Math.min(1,dt*4);
+  swirl.rotation.z+=dt*2;sparks.position.y=Math.sin(clock.elapsedTime)*.15;
+  let dim=0;
+  if(phase==='intro'){
+    place(0,.5,1);dim=Math.min(1,(5.5-time)/1.5);
+    if(time>5.5){phase='play';say('Ahhh... What a good nap.');}
+  }else if(phase==='out'){
+    dim=time/1.2;
+    if(time>1.2){
+      phase='in';time=0;
+      if(next==='street'){zone('street');place(0,0,0);playSong();dove();}
+      else{wake();say('Sorry work in progress!🙏');}
+    }
+  }else{
+    move(dt);
+    if(phase==='in'){dim=1-time/1.5;if(time>1.5)phase='play';}
+    const h=head();
+    if(home.visible){
+      if(duckWait<0&&hands.some(k=>k.grip.getWorldPosition(V()).distanceTo(duck.position)<.2)){squeak();duckWait=.6;}
+      if(phase==='play'&&Math.abs(h.x+4.8)<.45&&Math.abs(h.z)<1.6&&rig.position.y<.4)go('street');
+    }else if(phase==='play'&&Math.abs(h.x)<1.3&&Math.abs(h.z+24)<.5)go('home');
+  }
+  fade.material.opacity=Math.max(0,Math.min(1,dim));fade.visible=dim>0;
+  renderer.render(scene,camera);
+});
+
+$('play').onclick=async()=>{
+  if(!navigator.xr){$('msg').textContent='Open this page in the Browser app on your Quest to play.';return;}
+  $('msg').textContent='Loading...';
+  try{
+    ac=ac||new AudioContext();ac.resume();
+    song.muted=true;song.play().then(()=>{song.pause();song.muted=false;}).catch(()=>{song.muted=false;});
+    const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
+    await renderer.xr.setSession(session);
+    session.onend=()=>{phase='menu';song.pause();$('msg').textContent='';};
+    wake();fade.material.color.set(0);phase='intro';time=0;say('Welcome to childhood...');
+  }catch(e){$('msg').textContent='VR could not start. Allow VR access, then press Play again.';}
+};
+</script>
+</body></html>
