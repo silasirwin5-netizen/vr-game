@@ -17,8 +17,10 @@ canvas{display:none}
 <div id="credits" hidden><p>Coolguygt67 on YT<br>and Claude</p><button class="back">Back</button></div>
 <p id="msg"></p>
 </div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as THREE from 'three';
+import {Reflector} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/objects/Reflector.js';
 const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 
 // menu
@@ -69,10 +71,22 @@ function soft(w,h,d,r){
   g.computeVertexNormals();return g;
 }
 function canvasTex(n,draw){const c=document.createElement('canvas');c.width=c.height=n;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+function maps(src){
+  const n=256,d=src.getContext('2d').getImageData(0,0,n,n).data,h=(i,j)=>d[(((j+n)%n)*n+(i+n)%n)*4+1]/255;
+  const cs=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=n;return c;});
+  const im=cs.map(c=>c.getContext('2d').createImageData(n,n));
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const x=(h(i-1,j)-h(i+1,j))*2,y=(h(i,j+1)-h(i,j-1))*2,l=Math.hypot(x,y,1),k=(j*n+i)*4,r=255-h(i,j)*90;
+    im[0].data.set([x/l*127+128,y/l*127+128,127/l+128,255],k);im[1].data.set([r,r,r,255],k);
+  }
+  cs.forEach((c,i)=>c.getContext('2d').putImageData(im[i],0,0));return cs;
+}
 function paint(base,draw=()=>{},rx=1,ry=1){
   const t=canvasTex(256,x=>{x.fillStyle=base;x.fillRect(0,0,256,256);draw(x);
     for(let i=0;i<6000;i++){x.fillStyle=i%2?'rgba(255,255,255,.07)':'rgba(0,0,0,.08)';x.fillRect(Math.random()*256,Math.random()*256,2,3);}});
-  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return pbr({map:t});
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);
+  const [nm,rm]=maps(t.image).map(c=>{const m=new THREE.CanvasTexture(c);m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(rx,ry);return m;});
+  return pbr({map:t,normalMap:nm,roughnessMap:rm,roughness:.9});
 }
 const planks=x=>{for(let i=0;i<8;i++){x.fillStyle=`rgba(60,25,0,${Math.random()*.35})`;x.fillRect(i*32,0,32,256);x.fillStyle='#3a2110';x.fillRect(i*32,0,2,256);x.fillRect(i*32,i*97%256,32,2);}};
 const haloTex=canvasTex(64,x=>{const r=x.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(1,'transparent');x.fillStyle=r;x.fillRect(0,0,64,64);});
@@ -168,7 +182,8 @@ const road=mesh(street,new THREE.PlaneGeometry(6,70),shader(proj,
   vec3 h=normalize(sun+normalize(cameraPosition-w));
   vec3 c=vec3(.2,.18,.2)+n*.06+vec3(1.,.55,.2)*(pow(max(h.y,0.),25.)*(.7+n*.6));
   if(abs(w.x)<.08&&fract(w.z*.35)>.5)c+=vec3(.6,.45,.05);
-  gl_FragColor=vec4(c,1.);`),0,.005,-20);
+  float p=smoothstep(.15,.7,sin(w.x*1.9+sin(w.z*.7))*sin(w.z*.8+w.x*.6));
+  gl_FragColor=vec4(c,mix(.85,.3,p));`,{transparent:true}),0,.006,-20);
 road.rotation.x=-Math.PI/2;
 for(const s of[-1,1]){
   box(street,1.5,.08,70,s*3.75,0,-20,lam(0xb9a9a0));
@@ -199,6 +214,44 @@ mesh(portal,new THREE.TorusGeometry(1.3,.14,12,48),glow(0xffc933),0,0,0);
 const swirl=mesh(portal,new THREE.CircleGeometry(1.25,9),new THREE.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.6,side:THREE.DoubleSide}),0,0,0);
 
 scene.traverse(m=>{if(m.isMesh&&m.material.isMeshStandardMaterial)m.castShadow=m.receiveShadow=true;});
+
+// planar reflections
+function mirror(g,w,h,color){const r=new Reflector(new THREE.PlaneGeometry(w,h),{textureWidth:512,textureHeight:512,color});g.add(r);return r;}
+const wet=mirror(street,6,70,0x777777);wet.rotation.x=-Math.PI/2;wet.position.set(0,.002,-20);
+const glass=mirror(home,.8,1.5,0x8899aa);glass.position.set(-1.3,1.05,2.47);glass.rotation.y=Math.PI;
+for(const[w,h,x,y]of[[.96,.08,0,.79],[.96,.08,0,-.79],[.08,1.66,-.44,0],[.08,1.66,.44,0]])box(home,w,h,.07,-1.3+x,1.05+y,2.46,wood);
+
+// procedural instancing
+const rnd=Math.random;
+function scatter(geo,color,count,set){
+  const m=new THREE.InstancedMesh(geo,pbr({side:THREE.DoubleSide}),count),o=new THREE.Object3D(),c=new THREE.Color();
+  for(let i=0;i<count;i++){set(o);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,c.set(color).offsetHSL(rnd()*.06-.03,0,rnd()*.14-.07));}
+  street.add(m);
+}
+const yard=(o,y)=>o.position.set((rnd()<.5?-1:1)*(4.55+rnd()*1.8),y,4-rnd()*46);
+scatter(new THREE.ConeGeometry(.025,.2,3),0x6f9a3a,5000,o=>{yard(o,.07);o.rotation.set(rnd()*.5-.25,rnd()*6,rnd()*.5-.25);o.scale.setScalar(.6+rnd()*.9);});
+scatter(new THREE.OctahedronGeometry(.04),0xffb0d0,250,o=>yard(o,.18));
+scatter(new THREE.PlaneGeometry(.1,.06),0xd9822b,300,o=>{o.position.set((rnd()<.5?-1:1)*(3.1+rnd()*1.3),.046,4-rnd()*40);o.rotation.set(-Math.PI/2,0,rnd()*6);});
+
+// emissive bloom (soft glows that work in VR)
+mesh(home,new THREE.SphereGeometry(.06,16,12),pbr({emissive:0xffd080,emissiveIntensity:3}),0,2.55,0);
+for(let z=-1.3;z<=1.3;z+=.65)halo(home,0xffb730,1.1,-4.8,.08,z);
+for(const s of[-1,1])for(let i=0;i<7;i++)for(const dz of[-1.3,1.3])halo(street,0xff9c40,1.3,s*6.35,1.6,2-i*6.5+dz);
+
+// volumetric light
+function shaft(g,top,bot,h,color,power,x,y,z){
+  return mesh(g,new THREE.CylinderGeometry(top,bot,h,32,1,true),new THREE.ShaderMaterial({
+    uniforms:{c:{value:new THREE.Color(color)},s:{value:power}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+    vertexShader:'varying vec3 n,e;varying float h;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;e=-m.xyz;h=uv.y;gl_Position=projectionMatrix*m;}',
+    fragmentShader:'uniform vec3 c;uniform float s;varying vec3 n,e;varying float h;void main(){float f=pow(abs(dot(normalize(n),normalize(e))),2.5);gl_FragColor=vec4(c,f*s*(.15+h*.85));}'
+  }),x,y,z);
+}
+shaft(home,.18,1.3,2.5,0xffd890,.13,0,1.32,0);
+const up=shaft(home,.25,.65,1.8,0xffb830,.25,-4.8,.9,0);up.rotation.x=Math.PI;up.scale.z=3;
+for(const s of[-1,1])for(const i of[0,2,4])shaft(street,.12,.9,2.8,0xffb860,.18,s*3.1,1.45,-4-i*6.5);
+const dust=[];for(let i=0;i<220;i++){const t=rnd();dust.push(2.4-4.8*t,1.6-.5*t+rnd()*.8-.4,-1.4-.15*t+rnd()*.9-.45);}
+const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.Float32BufferAttribute(dust,3));
+const motes=new THREE.Points(dg,new THREE.PointsMaterial({color:0xffe0b0,size:.008,transparent:true,opacity:.7}));home.add(motes);
 
 // fade and subtitles
 const fade=mesh(camera,new THREE.SphereGeometry(.3,16,12),new THREE.MeshBasicMaterial({color:0,transparent:true,side:THREE.BackSide,depthTest:false}),0,0,0);
@@ -288,7 +341,7 @@ renderer.setAnimationLoop(()=>{
   time+=dt;duckWait-=dt;subtitles(dt);reach();
   song.volume=volume*.3;
   door.rotation.y+=((doorOpen?-Math.PI/2:0)-door.rotation.y)*Math.min(1,dt*4);
-  swirl.rotation.z+=dt*2;sparks.position.y=Math.sin(clock.elapsedTime)*.15;
+  swirl.rotation.z+=dt*2;sparks.position.y=Math.sin(clock.elapsedTime)*.15;motes.position.y=Math.sin(clock.elapsedTime*.4)*.04;
   let dim=0;
   if(phase==='intro'){
     place(0,0,.4);dim=Math.min(1,(5.5-time)/1.5);
